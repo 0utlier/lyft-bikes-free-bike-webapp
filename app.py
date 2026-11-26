@@ -68,6 +68,17 @@ def load_system(code):
     return stations
 
 
+@st.cache_data(ttl=3600)
+def app_link(code, platform):
+    """The system's own app link, published in its feed (rental_apps)."""
+    try:
+        apps = get(code, "system_information").get("rental_apps", {})
+        entry = apps.get(platform) or apps.get("ios") or {}
+        return entry.get("discovery_uri") or entry.get("store_uri")
+    except Exception:
+        return None
+
+
 @st.cache_data(ttl=30)
 def load_stations():
     stations = []
@@ -84,7 +95,9 @@ with left:
     classic = st.number_input("Classic bikes", min_value=0, value=0, step=1,
                               label_visibility="collapsed")
 with right:
-    app = SYSTEMS[HOME_CITY]["app"]
+    home = SYSTEMS[HOME_CITY]
+    ua = st.context.headers.get("User-Agent", "")
+    app = app_link(home["code"], "android" if "Android" in ua else "ios") or home["app"]
     st.markdown(f'<a class="app-btn" href="{app}">Open app</a>', unsafe_allow_html=True)
 
 matches = [s for s in load_stations() if s["ebikes"] > 0 and s["classic"] == classic]
