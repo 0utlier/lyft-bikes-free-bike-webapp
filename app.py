@@ -6,18 +6,17 @@ import streamlit as st
 from folium.plugins import LocateControl
 from streamlit_folium import st_folium
 
-# ---- City settings: change CITY to switch systems ----
+# ---- Settings ----
+# Stations from every system load at once, so pins show up in whichever city you're in.
 SYSTEMS = {
-    "nyc": {"name": "Citi Bike", "code": "bkn", "center": (40.7306, -73.9866), "app": "citibike://"},
-    "sf":  {"name": "Bay Wheels", "code": "bay", "center": (37.7749, -122.4194), "app": "baywheels://open"},
-    "chi": {"name": "Divvy", "code": "chi", "center": (41.8781, -87.6298), "app": "divvybikes://"},
-    "dc":  {"name": "Capital Bikeshare", "code": "dca", "center": (38.9072, -77.0369), "app": "capitalbikeshare://"},
+    "nyc": {"name": "Citi Bike", "code": "bkn", "app": "citibike://"},
+    "chi": {"name": "Divvy", "code": "chi", "app": "divvybikes://"},
+    "sf":  {"name": "Bay Wheels", "code": "bay", "app": "baywheels://open"},
+    "dc":  {"name": "Capital Bikeshare", "code": "dca", "app": "capitalbikeshare://"},
 }
-CITY = "nyc"
-STALE_AFTER = 30 * 60  # ignore stations that haven't reported in 30 min (frozen counts)
-
-SYSTEM = SYSTEMS[CITY]
-FEED = f"https://gbfs.lyft.com/gbfs/2.3/{SYSTEM['code']}/en"
+HOME_CITY = "chi"                    # which app the "Open app" button opens
+HOME_CENTER = (41.9721, -87.6628)    # 60640 (Uptown/Edgewater): where the map starts before it finds you
+STALE_AFTER = 30 * 60                # ignore stations that haven't reported in 30 min (frozen counts)
 
 st.set_page_config(page_title="FreE-Bike Map", page_icon="🚲", layout="centered")
 
@@ -35,16 +34,20 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 
-def get(name):
-    return requests.get(f"{FEED}/{name}.json", timeout=10).json()["data"]
+def get(code, name):
+    url = f"https://gbfs.lyft.com/gbfs/2.3/{code}/en/{name}.json"
+    return requests.get(url, timeout=10).json()["data"]
 
 
-@st.cache_data(ttl=30)
-def load_stations():
-    info = get("station_information")["stations"]
-    status = {s["station_id"]: s for s in get("station_status")["stations"]}
-    classic_types = {v["vehicle_type_id"] for v in get("vehicle_types")["vehicle_types"]
-                     if v.get("propulsion_type") == "human"}
+def load_system(code):
+    info = get(code, "station_information")["stations"]
+    status = {s["station_id"]: s for s in get(code, "station_status")["stations"]}
+    vtypes = get(code, "vehicle_types")["vehicle_types"]
+    # Only count bicycles: Divvy also docks scooters, which shouldn't count as e-bikes
+    classic_types = {v["vehicle_type_id"] for v in vtypes
+                     if v.get("form_factor") == "bicycle" and v.get("propulsion_type") == "human"}
+    ebike_types = {v["vehicle_type_id"] for v in vtypes
+                   if v.get("form_factor") == "bicycle" and v.get("propulsion_type") != "human"}
     now = time.time()
 
     stations = []
@@ -54,9 +57,9 @@ def load_stations():
                 or now - stat.get("last_reported", 0) > STALE_AFTER):
             continue
         types = stat.get("vehicle_types_available")
-        if types:  # count classics directly instead of total minus e-bikes
+        if types:  # count each kind directly instead of total minus e-bikes
             classic = sum(t["count"] for t in types if t["vehicle_type_id"] in classic_types)
-            ebikes = sum(t["count"] for t in types if t["vehicle_type_id"] not in classic_types)
+            ebikes = sum(t["count"] for t in types if t["vehicle_type_id"] in ebike_types)
         else:
             ebikes = stat.get("num_ebikes_available", 0)
             classic = stat["num_bikes_available"] - ebikes
@@ -65,16 +68,28 @@ def load_stations():
     return stations
 
 
+@st.cache_data(ttl=30)
+def load_stations():
+    stations = []
+    for system in SYSTEMS.values():
+        try:
+            stations += load_system(system["code"])
+        except Exception:
+            pass  # one city's feed being down shouldn't blank the whole map
+    return stations
+
+
 left, right = st.columns([2, 1], vertical_alignment="center")
 with left:
     classic = st.number_input("Classic bikes", min_value=0, value=0, step=1,
                               label_visibility="collapsed")
 with right:
-    st.markdown(f'<a class="app-btn" href="{SYSTEM["app"]}">Open app</a>', unsafe_allow_html=True)
+    app = SYSTEMS[HOME_CITY]["app"]
+    st.markdown(f'<a class="app-btn" href="{app}">Open app</a>', unsafe_allow_html=True)
 
 matches = [s for s in load_stations() if s["ebikes"] > 0 and s["classic"] == classic]
 
-m = folium.Map(location=SYSTEM["center"], zoom_start=14, tiles="OpenStreetMap")
+m = folium.Map(location=HOME_CENTER, zoom_start=14, tiles="OpenStreetMap")
 suffix = f" + {classic} classic" if classic else ""
 for s in matches:
     folium.Marker(
