@@ -90,6 +90,18 @@ def load_stations():
     return stations
 
 
+def ebike_icon(count):
+    """The usual blue bike pin, plus a red notification badge with the e-bike count."""
+    return folium.DivIcon(icon_size=(35, 45), icon_anchor=(17, 42), class_name="", html=f"""
+      <div class="awesome-marker-icon-blue awesome-marker" style="position:relative">
+        <i class="fa fa-bicycle icon-white"></i>
+        <span style="position:absolute; top:-6px; right:-6px; min-width:18px; height:18px;
+                     padding:0 4px; box-sizing:border-box; border-radius:9px; background:#E53935;
+                     color:#fff; border:1.5px solid #fff; font:bold 11px/15px sans-serif;
+                     text-align:center">{count}</span>
+      </div>""")
+
+
 left, right = st.columns([2, 1], vertical_alignment="center")
 with left:
     classic = st.number_input("Classic bikes", min_value=0, value=0, step=1,
@@ -108,7 +120,7 @@ for s in matches:
     folium.Marker(
         location=(s["lat"], s["lon"]),
         popup=folium.Popup(f"{s['name']}<br>({s['ebikes']} e-bikes{suffix})", max_width=300),
-        icon=folium.Icon(color="blue", icon="bicycle", prefix="fa"),
+        icon=ebike_icon(s["ebikes"]),
     ).add_to(m)
 LocateControl(auto_start=True, flyTo=True, keepCurrentZoomLevel=True).add_to(m)
 
