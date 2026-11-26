@@ -10,7 +10,7 @@ from streamlit_folium import st_folium
 # Stations from every system load at once, so pins show up in whichever city you're in.
 SYSTEMS = {
     "nyc": {"name": "Citi Bike", "code": "bkn", "app": "citibike://"},
-    "chi": {"name": "Divvy", "code": "chi", "app": "divvybikes://"},
+    "chi": {"name": "Divvy", "code": "chi", "app": "divvy://"},
     "sf":  {"name": "Bay Wheels", "code": "bay", "app": "baywheels://open"},
     "dc":  {"name": "Capital Bikeshare", "code": "dca", "app": "capitalbikeshare://"},
 }
